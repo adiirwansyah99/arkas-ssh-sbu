@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Pencari Kode Rekening ARKAS (SSH & SBU)</title>
-<script src="https://sheetjs.com"></script>
+<script src="https://cloudflare.com"></script>
 <style>
 :root{--primary:#1e40af;--bg:#f8fafc;--card:#fff;--text:#0f172a;--muted:#64748b;--border:#e2e8f0}
 *{box-sizing:border-box;font-family:system-ui,-apple-system,sans-serif}
@@ -59,9 +59,26 @@ td{padding:12px 14px;border-bottom:1px solid var(--border);vertical-align:top}
 </div>
 <script>
 let dbSSH=[],dbSBU=[];
+function parseSheetSmart(sheet){
+const rows=XLSX.utils.sheet_to_json(sheet,{header:1,defval:''});
+let hIdx=0;
+for(let i=0;i<Math.min(rows.length,15);i++){
+const rowStr=rows[i].join(' ').toLowerCase();
+if(rowStr.includes('rekening')||rowStr.includes('uraian')||rowStr.includes('komponen')||rowStr.includes('harga')){hIdx=i;break;}
+}
+const headers=rows[hIdx].map(h=>String(h).trim());
+const result=[];
+for(let i=hIdx+1;i<rows.length;i++){
+if(!rows[i]||rows[i].every(c=>c===''))continue;
+let obj={};
+headers.forEach((h,idx)=>{if(h)obj[h]=rows[i][idx]});
+result.push(obj);
+}
+return result;
+}
 function normalizeRow(row,source){
 const keys=Object.keys(row);
-const findVal=(p)=>{const k=keys.find(x=>p.some(y=>x.toLowerCase().includes(y)));return k?String(row[k]).trim():'-'};
+const findVal=(p)=>{const k=keys.find(x=>p.some(y=>x.toLowerCase().includes(y)));return k&&row[k]!==''?String(row[k]).trim():'-'};
 const kodeRekening=findVal(['kode rekening','rekening','kode_rek','akun']);
 const uraian=findVal(['uraian','nama barang','komponen','nama_komponen','kegiatan']);
 const spesifikasi=findVal(['spesifikasi','spek','merk','keterangan']);
@@ -78,12 +95,14 @@ function handleFileUpload(e,source){
 const file=e.target.files[0];if(!file)return;
 const reader=new FileReader();
 reader.onload=function(ev){
+try{
 const wb=XLSX.read(new Uint8Array(ev.target.result),{type:'array'});
-const json=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{defval:'-'});
+const json=parseSheetSmart(wb.Sheets[wb.SheetNames[0]]);
 const norm=json.map(r=>normalizeRow(r,source));
 if(source==='SSH'){dbSSH=norm;const el=document.getElementById('ssh-status');el.textContent=norm.length+' baris dimuat';el.classList.add('loaded')}
 else{dbSBU=norm;const el=document.getElementById('sbu-status');el.textContent=norm.length+' baris dimuat';el.classList.add('loaded')}
 renderTable();
+}catch(err){alert('Gagal membaca file: '+err.message)}
 };
 reader.readAsArrayBuffer(file);
 }
